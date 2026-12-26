@@ -178,11 +178,11 @@ function draw() {
   cells.forEach((el, x) => {
     const m = G.g[x], ds = E.digits(m), one = ds.length === 1, sel = c.sel.includes(x), show = digit && !one && ds.includes(digit);
     const co = E.col(x), ro = E.row(x);
-    el.className = 'c' + (one ? ' big' + (G.given[x] ? ' given' : '') : '') + (co === 8 ? ' e' : co % 3 === 2 ? ' r' : '') + (ro === 8 ? ' f' : ro % 3 === 2 ? ' b' : '')
+    el.className = 'c' + (one ? ' big' + (G.given[x] ? ' given' : '') + (ds[0] === digit ? ' same' : '') : '') + (co === 8 ? ' e' : co % 3 === 2 ? ' r' : '') + (ro === 8 ? ' f' : ro % 3 === 2 ? ' b' : '')
       + (area.has(x) ? ' area' : '') + (show ? ' has' : '') + (sel ? ' sel' : '') + (x === pivot ? ' pivot' : '');
     el.tabIndex = x === cursor ? 0 : -1;
     el.setAttribute('aria-label', `Row ${ro + 1}, column ${co + 1}: ` + (one ? ds[0] : 'candidates ' + ds.join(' ')));
-    if (!one) el.setAttribute('aria-pressed', sel); else el.removeAttribute('aria-pressed');
+    el.setAttribute('aria-pressed', one ? ds[0] === digit : sel);
     el.innerHTML = one ? ds[0] : '<span class="p">' + [1, 2, 3, 4, 5, 6, 7, 8, 9].map(d => !ds.includes(d) ? '<span></span>'
       : `<span data-d="${d}" class="${marks.has(E.key(x, d)) ? 'x' : d === digit || step === 3 && sel && found.digits.includes(d) ? 'd' : ''}">${d}</span>`).join('') + '</span>';
   });
@@ -235,7 +235,8 @@ const toggle = (a, v) => { const i = a.indexOf(v); if (i < 0) a.push(v); else a.
 const act = f => { f(); save(); draw(); };
 function tap(x, d, precise) {
   const c = S.cur; cursor = x;
-  if (E.bits[G.g[x]] === 1 || c.step === 3) return draw();
+  if (E.bits[G.g[x]] === 1) return setDigit(E.digits(G.g[x])[0]);     // a placed number: highlight all its matches
+  if (c.step === 3) return precise && d ? setDigit(d) : draw();
   if (c.step === 1) { toggle(c.sel, x); if (msg.k !== '' || c.hint < 1) msg = { t: '', k: '' }; }
   else {
     const e = digit || (precise ? d : 0);
