@@ -6,7 +6,8 @@ Chess-tactics-style puzzles for advanced sudoku patterns. Pick one of nine patte
 
 No build step and no dependencies.
 
-- `index.html`, `app.js`: the page. Open `index.html` directly, or run `node tools/serve.js`.
+- `index.html`, `app.js`: the page. When a script changes, raise the `?v=` number on the script links in `index.html` so browsers fetch it. Open `index.html` directly, or run `node tools/serve.js`.
+- `examples.js`: the step-by-step example page for each pattern.
 - `engine.js`: finds every instance of each technique in a position. Shared by the page and the tools.
 - `puzzles.js`: 540 positions, 60 per technique, generated.
 - `tools/generate.js [seconds] [perTechnique]`: mines new positions (overwrites `puzzles.js`).

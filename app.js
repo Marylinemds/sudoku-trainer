@@ -5,18 +5,6 @@ const WORD = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'
 const SIZE = { nt: 3, ht: 3, nq: 4, hq: 4, xw: 2, sf: 3, jf: 4, xy: 3, xz: 3 };
 const kind = t => 'nthtnqhq'.includes(t) ? 'set' : 'xyxz'.includes(t) ? 'wing' : 'fish';
 
-const HOW = {
-  nt: ['Look for a row, column or box with several cells that have only two or three candidates.', 'Pick three of them. If together they use only three digits, that is the triple.', 'No cell needs all three digits: 12, 23 and 13 is a triple.', 'Remove those digits from the rest of the unit.'],
-  ht: ['Work digit by digit inside one row, column or box, not cell by cell.', 'Note the digits that have only two or three possible places in it.', 'If three such digits share the same three cells, that is the triple.', 'Remove every other candidate from those three cells.'],
-  nq: ['Look for a unit with many open cells, four of them short on candidates.', 'Four cells that use only four digits in total make the quad.', 'Most quads look patchy, such as 12, 23, 34 and 14.', 'Remove those digits from the rest of the unit.'],
-  hq: ['Look in a nearly empty row, column or box, with eight or nine open cells.', 'Find the digits with four or fewer places there.', 'Four digits squeezed into the same four cells make the quad. The clutter in those cells hides it.', 'Or look at it from the other side: the remaining cells form a naked set.'],
-  xw: ['Highlight one digit and scan the rows for ones where it has exactly two places.', 'Find two such rows whose places line up in the same two columns.', 'Remove the digit from the rest of those columns.', 'Then scan again with rows and columns swapped.'],
-  sf: ['Highlight one digit. Keep only the rows where it has two or three places.', 'Look for three of those rows that use only three columns between them.', 'Rows may have gaps: two corners in a row is fine.', 'Remove the digit from the rest of those columns, then scan again with columns first.'],
-  jf: ['It is a Swordfish with one more line. Highlight a digit that is placed rarely or not at all.', 'Keep the rows where it has two to four places.', 'Four of those rows must use only four columns between them.', 'It is often quicker to look for the row that breaks the pattern and leave it out.'],
-  xy: ['Look only at cells with exactly two candidates.', 'Take one as the pivot, say 12. It must see a 13 and a 23.', 'The two outer cells share a digit the pivot lacks, here 3.', 'Remove that digit from every cell that sees both outer cells.'],
-  xz: ['Look for a cell with exactly three candidates, say 123, as the pivot.', 'It must see two cells with two candidates each, such as 13 and 23.', 'The digit all three cells share is the target, here 3.', 'Remove it only from cells that see all three, so look inside the pivot’s box.']
-};
-
 // ---- State -------------------------------------------------------------------
 const fresh = () => ({ v: 1, rating: 1200, delta: 0, played: 0, streak: 0, best: 0, stats: {}, missed: [], seen: [], mode: 'theme', theme: 'xy', cur: null });
 let S = fresh(), G, all, found, msg = { t: '', k: '' }, digit = 0, cursor = 40;
@@ -174,11 +162,11 @@ function draw() {
   const c = S.cur, step = c.step, t = puzzle()[1], i = found || (c.hint >= 2 ? target() : null), k = i && kind(i.tech);
   const area = new Set(!i ? [] : k === 'set' ? E.units[i.unit] : k === 'fish' && step > 1 ? i.base.flatMap(u => E.units[u]) : []);
   const pivot = i && k === 'wing' && (step > 1 || c.hint >= 2) ? i.pivot : -1, marks = new Set(c.marks);
-  $('board').className = step === 3 ? 'done' : '';
+  $('board').className = 'board' + (step === 3 ? ' done' : '');
   cells.forEach((el, x) => {
     const m = G.g[x], ds = E.digits(m), one = ds.length === 1, sel = c.sel.includes(x), show = digit && !one && ds.includes(digit);
     const co = E.col(x), ro = E.row(x);
-    el.className = 'c' + (one ? ' big' + (G.given[x] ? ' given' : '') + (ds[0] === digit ? ' same' : '') : '') + (co === 8 ? ' e' : co % 3 === 2 ? ' r' : '') + (ro === 8 ? ' f' : ro % 3 === 2 ? ' b' : '')
+    el.className = 'c' + (one ? ' big' + (G.given[x] ? ' given' : '') + (ds[0] === digit ? ' same' : '') : '') + Examples.edge(x)
       + (area.has(x) ? ' area' : '') + (show ? ' has' : '') + (sel ? ' sel' : '') + (x === pivot ? ' pivot' : '');
     el.tabIndex = x === cursor ? 0 : -1;
     el.setAttribute('aria-label', `Row ${ro + 1}, column ${co + 1}: ` + (one ? ds[0] : 'candidates ' + ds.join(' ')));
@@ -202,7 +190,7 @@ function draw() {
   $('check').textContent = step === 1 ? `Check cells${c.sel.length ? ' (' + c.sel.length + ')' : ''}` : step === 2 ? `Check removals${c.marks.length ? ' (' + c.marks.length + ')' : ''}` : 'Next puzzle';
   $('check').disabled = step === 1 && !c.sel.length || step === 2 && !c.marks.length;
   for (const b of ['hint', 'clear', 'answer']) $(b).hidden = step === 3;
-  $('how').hidden = hidden(); $('howto').innerHTML = HOW[found ? found.tech : t].map(x => `<li>${x}</li>`).join('');
+  $('example').hidden = hidden(); $('example').className = step === 3 ? 'wide' : ''; $('answer').className = hidden() ? 'wide' : '';
   document.querySelectorAll('#cards button').forEach(b => {
     const s = S.stats[b.dataset.t]; b.setAttribute('aria-pressed', S.mode === 'theme' && S.theme === b.dataset.t);
     b.querySelector('small').textContent = s ? `${s[0]} of ${s[1]} clean` : 'Not tried yet';
@@ -263,8 +251,29 @@ $('check').onclick = go;
 $('hint').onclick = () => act(hint);
 $('answer').onclick = () => act(answer);
 $('clear').onclick = () => act(() => { if (S.cur.step === 1) S.cur.sel = []; else S.cur.marks = []; msg = { t: '', k: '' }; });
+// The example page lives at #example-<pattern>, so the browser's own Back works too.
+const exampleId = () => { const m = /^#example-(\w\w)$/.exec(location.hash); return m && T[m[1]] ? m[1] : null; };
+let scroll = 0, pushed = false;
+function route() {
+  const t = exampleId(), was = !$('ex').hidden;
+  if (t) { Examples.show(t); if (!was) scroll = scrollY; }
+  for (const i of ['ex', 'exlow']) $(i).hidden = !t;
+  for (const i of ['gamehead', 'game', 'gamelow']) $(i).hidden = !!t;
+  if (t) { scrollTo(0, 0); $('extitle').focus({ preventScroll: true }); }
+  else if (was) { scrollTo(0, scroll); pushed = false; $('example').focus({ preventScroll: true }); }
+}
+function closeExample() {
+  if (pushed) { history.back(); setTimeout(() => { if (exampleId()) location.hash = ''; }, 200); }
+  else { history.replaceState(null, '', location.pathname + location.search); route(); }
+}
+addEventListener('hashchange', route);
+$('example').onclick = () => { pushed = true; location.hash = 'example-' + (found ? found.tech : puzzle()[1]); };
+$('back').onclick = closeExample;
+$('exnext').onclick = () => Examples.last() ? closeExample() : Examples.next();
+$('exmore').onclick = e => { const b = e.target.closest('button'); if (b) location.replace('#example-' + b.dataset.t); };
 document.addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey || e.target.tagName === 'SELECT') return;
+  if (exampleId()) { if (e.key === 'ArrowRight') Examples.next(); else if (e.key === 'ArrowLeft') Examples.prev(); else if (e.key === 'Escape') closeExample(); return; }
   if (/^[1-9]$/.test(e.key)) setDigit(+e.key);
   else if (e.key === 'c' && S.cur.step < 3 || e.key === 'n' && S.cur.step === 3) go();
   else if (e.key === 'h' && S.cur.step < 3) act(hint);
@@ -283,7 +292,8 @@ $('reset').onclick = () => {
 const hot = window.claude && window.claude.hot;
 function start(d) {
   S = d && d.v === 1 ? d : load() || fresh();
-  if (S.cur && BY[S.cur.id]) { open(); if (S.cur.step > 1 && !found) return next(); if (S.cur.step === 3) msg = { k: '', t: `<b>${name(found.tech)}.</b> ${explain(found)}` }; draw(); } else next();
+  if (S.cur && BY[S.cur.id]) { open(); if (S.cur.step > 1 && !found) next(); else { if (S.cur.step === 3) msg = { k: '', t: `<b>${name(found.tech)}.</b> ${explain(found)}` }; draw(); } } else next();
+  route();
 }
 if (hot && hot.snapshot) hot.snapshot(() => S);
 if (hot && hot.ready) hot.ready(start); else start(hot && hot.data);
