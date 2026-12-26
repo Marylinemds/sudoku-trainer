@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sudoku pattern trainer</title>
+<meta name="claude:search" content="A sudoku puzzle trainer in the style of chess tactics puzzles. Each round shows a real mid-solve grid with pencil marks; the player taps the cells that form an advanced pattern (naked and hidden triples and quads, X-Wing, XY-Wing, XYZ-Wing, Swordfish, Jellyfish), then the candidates it removes. The player picks one pattern to practise, or plays a rated hard mode that never says which pattern is there. It has a streak, hints, explanations and a missed-puzzle list. Deep teal page with a white board.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0f5c6e" media="(prefers-color-scheme:light)">
+<meta name="theme-color" content="#06262e" media="(prefers-color-scheme:dark)">
+<meta name="apple-mobile-web-app-title" content="Sudoku trainer">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;500;700;800&display=swap">
+<style>
+:root{color-scheme:light dark;
+ --bg:light-dark(#0f5c6e,#06262e);--deep:light-dark(#0a4756,#041b21);--on:#f3fbfb;--on2:light-dark(#c5e2e6,#a5c8ce);
+ --card:light-dark(#fff,#0f3b46);--ink:light-dark(#0c2b33,#eaf7f7);--ink2:light-dark(#476169,#a9c9ce);
+ --line:light-dark(#b9cdd1,#2c5d69);--strong:light-dark(#0c2b33,#8db9c1);--soft:light-dark(#e3f1f2,#174b57);
+ --hit:light-dark(#bfe6ea,#1f6675);--area:light-dark(#e9f6e9,#15505a);--mark:#ffdf5a;--cut:#e8452c;--cutsoft:light-dark(#ffe3dc,#5c2a25)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--on);font:16px/1.5 "M PLUS Rounded 1c","Hiragino Maru Gothic ProN",ui-rounded,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(24px,3.4vw,34px);font-weight:800;line-height:1.05}
+h2{font-size:24px;font-weight:800;line-height:1.15}
+button{font:inherit;font-weight:700;min-height:44px;border:0;border-radius:10px;cursor:pointer;color:var(--ink);background:var(--soft);padding:8px 14px}
+button,select{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid #ff8a5c;outline-offset:2px}
+header,main,.in{max-width:1080px;margin-inline:auto;padding-inline:16px}
+header{display:flex;flex-wrap:wrap;gap:10px 28px;align-items:end;justify-content:space-between;padding-block:20px 16px}
+.score{display:flex;gap:22px}.score div{line-height:1.1}.score b{display:block;font-size:26px;font-weight:800;font-variant-numeric:tabular-nums}
+.score span{font-size:14px;color:var(--on2)}.score i{font-style:normal;font-size:15px;margin-left:5px;color:var(--mark)}
+main{display:grid;gap:14px 24px;padding-bottom:32px;grid-template-columns:minmax(0,1fr)}
+#board{container-type:inline-size;width:100%;max-width:max(340px,min(640px,calc(100vh - 110px)));margin-inline:auto;aspect-ratio:1;
+ display:grid;grid-template:repeat(9,minmax(0,1fr))/repeat(9,minmax(0,1fr));background:var(--card);border:3px solid var(--strong);border-radius:8px;overflow:hidden;color:var(--ink);touch-action:manipulation;user-select:none}
+.c{all:unset;box-sizing:border-box;cursor:pointer;display:grid;place-items:center;border:solid var(--line);border-width:0 1px 1px 0;font-size:6.6cqi;line-height:1;position:relative}
+.c.r{border-right:2.5px solid var(--strong)}.c.b{border-bottom:2.5px solid var(--strong)}.c.e{border-right:0}.c.f{border-bottom:0}
+.c:focus-visible{outline:3px solid #ff8a5c;outline-offset:-3px;z-index:1}
+.c.big{cursor:default;font-weight:500;color:var(--ink2)}.c.given{font-weight:800;color:var(--ink)}
+.p{display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);width:100%;height:100%;padding:2%;font-size:3.4cqi;font-weight:500}
+.p span{display:grid;place-items:center;border-radius:50%}
+.area{background:var(--area)}.has{background:var(--hit)}.sel{background:var(--mark);color:#0c2b33}
+.p .d{font-weight:800;box-shadow:inset 0 0 0 1.5px currentColor}
+.p .x{background:var(--cut);color:#fff;font-weight:800;box-shadow:none}
+.done .p .x{text-decoration:line-through}
+.pivot::after{content:"";position:absolute;inset:0;border:2.5px solid var(--cut);border-radius:3px;pointer-events:none}
+.card{background:var(--card);color:var(--ink);border-radius:14px;padding:16px}
+.modes{display:flex;gap:4px;background:var(--deep);border-radius:12px;padding:4px;margin-bottom:12px}
+.modes button{flex:1;background:none;color:var(--on);padding:6px 4px;font-size:15px}.modes [aria-pressed=true]{background:var(--mark);color:#0c2b33}
+#pickbox{display:grid;gap:4px;font-size:15px;color:var(--on2);margin-bottom:14px}#pickbox[hidden]{display:none}
+select{font:inherit;font-size:17px;font-weight:700;min-height:46px;width:100%;padding:6px 12px;border:0;border-radius:10px;background:var(--card);color:var(--ink);cursor:pointer}
+#sub{color:var(--on2);font-size:15px;margin-top:4px}
+.side{display:grid;gap:12px;align-content:start}
+#msg{border-radius:10px;padding:10px 12px;background:var(--soft);font-size:15.5px}
+#msg.bad{background:var(--cutsoft)}#msg.good{background:var(--mark);color:#0c2b33}#msg b{font-weight:800}
+#pad{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:4px}#pad button{padding:0;font-size:18px}
+#pad [aria-pressed=true]{background:var(--strong);color:var(--card)}
+.lab{font-size:14px;color:var(--ink2);margin-bottom:-6px}
+.acts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.acts .go{grid-column:1/-1;background:var(--cut);color:#fff;font-size:18px;min-height:50px}
+:root .go{background:#cf3a22}
+details{font-size:15.5px}summary{cursor:pointer;font-weight:700;min-height:32px}details ol{margin:4px 0 0;padding-left:20px}li{margin-block:4px}
+.keys{display:none;font-size:14px;color:var(--ink2)}
+.low{background:var(--deep);padding-block:32px 40px}.low p{color:var(--on2);margin:4px 0 18px;max-width:62ch}
+#cards{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+#cards button{background:var(--card);display:grid;gap:2px;text-align:left;padding:12px;border-radius:14px;align-content:start}
+#cards [aria-pressed=true]{box-shadow:0 0 0 4px var(--mark)}
+#cards svg{width:100%;height:auto;margin-bottom:6px}#cards small{font-weight:500;font-size:14px;color:var(--ink2)}
+.foot{margin-top:24px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;font-size:14px;color:var(--on2)}
+.foot button{background:none;color:var(--on);border:1.5px solid var(--on2);font-size:14px}
+@media(min-width:680px){main{grid-template-columns:minmax(0,1fr) 258px;grid-template-rows:auto 1fr}#board{grid-row:1/3;margin:0}.top{grid-column:2}.side{grid-column:2}}
+@media(min-width:900px){main{grid-template-columns:minmax(0,1fr) 340px}}
+@media(min-width:900px) and (hover:hover){.keys{display:block}}
+@media(min-width:1000px){#cards{grid-template-columns:repeat(9,minmax(0,1fr));gap:10px}#cards button{padding:9px;font-size:15px;line-height:1.2}#cards small{font-size:13px}}
+/* Phones: board, digits and buttons fit on one screen */
+@media(max-width:679px){
+ header{flex-wrap:nowrap;align-items:center;padding-block:8px 6px;gap:12px}h1{font-size:17px}body[data-mode=theme] .score{display:none}body[data-mode=theme] h1{font-size:20px}
+ .score{gap:14px;flex:none}.score b{font-size:18px}.score b i{font-size:13px;margin-left:3px}.score span{font-size:13px}
+ main{gap:6px}.modes{margin-bottom:6px;padding:2px}.modes button{font-size:14px;line-height:1.2;padding:4px 2px}
+ #pickbox{grid-template-columns:auto minmax(0,1fr);align-items:center;gap:10px;margin-bottom:0}select{min-height:44px}
+ h2{font-size:20px}#sub{font-size:14px;margin-top:2px}body[data-mode=theme] :is(#title,#sub){display:none}
+ #board{width:max(100%,min(100% + 20px,100svh - 302px));max-width:none;justify-self:center;margin-inline:-10px}
+ .side{padding:8px;gap:6px;margin-inline:-10px}#msg{padding:6px 10px;font-size:14.5px;line-height:1.4}#padlab{display:none}
+ .acts{grid-template-columns:1fr 1fr 2.2fr;gap:6px}.acts .go{grid-column:3;grid-row:1;font-size:16px;min-height:44px}.acts button{padding-inline:6px}
+ [data-step="3"] #pad{display:none}[data-step="3"] .acts{order:-1}[data-step="3"] .go{grid-column:1/-1}
+}
+@media(prefers-reduced-motion:no-preference){.p .x{animation:pop .18s ease-out}@keyframes pop{from{transform:scale(.4)}}}
+</style>
+</head>
+<body>
+<header>
+ <h1>Sudoku pattern trainer</h1>
+ <div class="score">
+  <div><b><span id="rating" style="font-size:inherit;color:inherit"></span><i id="delta"></i></b><span>Rating</span></div>
+  <div><b id="streak"></b><span>Streak</span></div>
+  <div><b id="best"></b><span>Best streak</span></div>
+ </div>
+</header>
+<main>
+ <div class="top">
+  <div class="modes" role="group" aria-label="Mode">
+   <button id="m-theme">Pick a pattern</button><button id="m-rated">Hard mode</button><button id="m-missed">Missed</button>
+  </div>
+  <label id="pickbox"><span>Pattern to practise</span> <select id="pick"></select></label>
+  <h2 id="title"></h2><p id="sub"></p>
+ </div>
+ <div id="board" role="group" aria-label="Sudoku board"></div>
+ <div class="side card">
+  <div id="msg" aria-live="polite"></div>
+  <div class="lab" id="padlab">Highlight a digit</div>
+  <div id="pad" role="group" aria-labelledby="padlab"></div>
+  <div class="acts">
+   <button class="go" id="check"></button>
+   <button id="hint">Hint</button><button id="clear">Clear</button>
+   <button id="answer" style="grid-column:1/-1">Show the answer</button>
+  </div>
+  <details id="how"><summary>How to spot it</summary><ol id="howto"></ol></details>
+  <p class="keys">Keys: arrows move, space selects, 1–9 highlight, C check, H hint, N next.</p>
+ </div>
+</main>
+<section class="low"><div class="in">
+ <h2>The nine patterns</h2>
+ <p>In every puzzle the singles, pairs and locked candidates are already used up. Choose one to practise it. This doesn’t touch your rating; only hard mode does. Counts show puzzles solved with no mistakes or hints.</p>
+ <div id="cards"></div>
+ <div class="foot"><span>Progress is saved in this browser only.</span><button id="reset">Reset progress</button></div>
+</div></section>
+<script src="engine.js"></script>
+<script src="puzzles.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
