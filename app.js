@@ -6,8 +6,8 @@ const SIZE = { nt: 3, ht: 3, nq: 4, hq: 4, xw: 2, sf: 3, jf: 4, xy: 3, xz: 3 };
 const kind = t => 'nthtnqhq'.includes(t) ? 'set' : 'xyxz'.includes(t) ? 'wing' : 'fish';
 
 // ---- State -------------------------------------------------------------------
-const fresh = () => ({ v: 1, rating: 1200, delta: 0, played: 0, streak: 0, best: 0, stats: {}, missed: [], seen: [], mode: 'theme', theme: 'xy', cur: null });
-let S = fresh(), G, all, found, msg = { t: '', k: '' }, digit = 0, cursor = 40;
+const fresh = () => ({ v: 1, rating: 1200, delta: 0, played: 0, streak: 0, best: 0, stats: {}, missed: [], seen: [], mode: 'theme', theme: 'xy', guided: true, steps: {}, cur: null });
+let S = fresh(), G, all, found, msg = { t: '', k: '' }, digit = 0, cursor = 40, filt = [];
 const load = () => { try { const d = JSON.parse(localStorage.getItem(KEY)); return d && d.v === 1 ? d : null; } catch { return null; } };
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { } };
 
@@ -82,8 +82,44 @@ function next() {
   if (S.mode !== 'missed') S.seen.push(p[0]);
   const pos = E.shuffle(E.decode(p[4]), Math.random);
   S.cur = { id: p[0], mode: S.mode, s: E.encode(pos.g, pos.given), step: 1, sel: [], marks: [], hint: 0, failed: false };
-  S.delta = 0; digit = 0; msg = { t: '', k: '' };
-  open(); save(); draw();
+  S.delta = 0; digit = 0; msg = { t: '', k: '' }; filt = [];
+  open(); startGuide(); save(); draw();
+}
+
+// ---- Guided practice ---------------------------------------------------------
+// S.steps[pattern] = [stage, clean solves in that stage]; stage 1 asks fewer questions.
+const guiding = () => S.cur.mode === 'theme' && S.cur.guide && S.cur.step < 3;
+const asks = () => Guide.questions(puzzle()[1], G.g, all, S.cur.guide.stage, diagnose);
+const ask = () => asks()[S.cur.guide.k](S.cur.guide.ctx);
+function startGuide() {                              // (re)starts the questions, or drops them when unguided
+  const c = S.cur; delete c.guide;
+  if (c.mode !== 'theme' || !S.guided || c.step === 3) return;
+  Object.assign(c, { step: 1, sel: [], marks: [] }); delete c.pat; found = null; digit = 0; msg = { t: '', k: '' };
+  c.guide = { stage: (S.steps[puzzle()[1]] || [0])[0], k: 0, ctx: {}, sel: [], clean: true };
+  settle();
+}
+function settle() {                                  // skips questions whose answer is already plain
+  const u = S.cur.guide; let q;
+  while ((q = ask()).skip) { u.ctx = q.skip; u.k++; }
+  u.sel = q.start.slice();
+}
+function checkGuide() {
+  const u = S.cur.guide, r = ask().check(u.sel);
+  if (!r.ok) { if (!r.soft) u.clean = false; msg = { k: r.soft ? '' : 'bad', t: r.msg }; return; }
+  u.ctx = r.ctx; msg = { t: '', k: '' };
+  if (++u.k < asks().length) return settle();
+  const t = puzzle()[1], st = S.steps[t] = S.steps[t] || [0, 0]; let more = '';
+  lock(all[u.ctx.i]); S.cur.marks = found.elims.slice(); S.cur.step = 3;
+  if (u.clean && st[0] === u.stage) {
+    if (++st[1] === 3 && !st[0]) { S.steps[t] = [1, 0]; more = 'Three clean ones. Next time you get fewer questions.'; }
+    else if (st[0] && st[1] >= 3) more = 'You’re finding these with little help. Try one unguided.';
+  }
+  msg = { k: 'good', t: `<b>${u.clean ? 'You found it' : 'Got there'}: ${low(t)}.</b> ${explain(found)}${more ? ` <b>${more}</b>` : ''}` };
+}
+function setGuided(on) {
+  if (S.guided === on) return;
+  S.guided = on; msg = { t: '', k: '' }; filt = [];
+  if (S.cur.step < 3) { if (on) startGuide(); else { delete S.cur.guide; digit = 0; } }
 }
 function open() {                                    // rebuild what follows from S.cur
   const c = S.cur; G = E.decode(c.s); all = E.findAll(G.g);
@@ -160,6 +196,9 @@ $('pad').innerHTML = [1, 2, 3, 4, 5, 6, 7, 8, 9].map(d => `<button id="d${d}" da
 
 function draw() {
   const c = S.cur, step = c.step, t = puzzle()[1], i = found || (c.hint >= 2 ? target() : null), k = i && kind(i.tech);
+  const u = guiding() ? ask() : null, v = u && u.view(S.cur.guide.sel), has = n => new Set(v && v[n] || []);
+  const vl = has('lit'), vs = has('sel'), va = has('area'), vh = has('hit'), vc = has('cut'), vx = has('x');
+  const canFilter = !u && c.mode !== 'rated' && step === 1, fl = canFilter && filt.length ? Guide.filter(t, filt, G.g, digit, c.sel) : null;
   const area = new Set(!i ? [] : k === 'set' ? E.units[i.unit] : k === 'fish' && step > 1 ? i.base.flatMap(u => E.units[u]) : []);
   const pivot = i && k === 'wing' && (step > 1 || c.hint >= 2) ? i.pivot : -1, marks = new Set(c.marks);
   $('board').className = 'board' + (step === 3 ? ' done' : '');
@@ -168,11 +207,14 @@ function draw() {
     const co = E.col(x), ro = E.row(x);
     el.className = 'c' + (one ? ' big' + (G.given[x] ? ' given' : '') + (ds[0] === digit ? ' same' : '') : '') + Examples.edge(x)
       + (area.has(x) ? ' area' : '') + (show ? ' has' : '') + (sel ? ' sel' : '') + (x === pivot ? ' pivot' : '');
+    if (v) el.className = 'c' + (one ? ' big' + (G.given[x] ? ' given' : '') : '') + Examples.edge(x) + (va.has(x) ? ' area' : '') + (vh.has(x) ? ' has' : '')
+      + (vs.has(x) ? ' sel' : '') + (vc.has(x) ? ' no' : '') + (x === v.pivot ? ' pivot' : '') + (v.lit && !vl.has(x) ? ' dim' : '');
+    else if (fl && fl.lit && !fl.lit.has(x) && !sel) el.className = el.className.replace(' same', '') + ' dim';
     el.tabIndex = x === cursor ? 0 : -1;
     el.setAttribute('aria-label', `Row ${ro + 1}, column ${co + 1}: ` + (one ? ds[0] : 'candidates ' + ds.join(' ')));
-    el.setAttribute('aria-pressed', one ? ds[0] === digit : sel);
+    el.setAttribute('aria-pressed', v ? vs.has(x) || vc.has(x) : one ? ds[0] === digit : sel);
     el.innerHTML = one ? ds[0] : '<span class="p">' + [1, 2, 3, 4, 5, 6, 7, 8, 9].map(d => !ds.includes(d) ? '<span></span>'
-      : `<span data-d="${d}" class="${marks.has(E.key(x, d)) ? 'x' : d === digit || step === 3 && sel && found.digits.includes(d) ? 'd' : ''}">${d}</span>`).join('') + '</span>';
+      : `<span data-d="${d}" class="${v ? (vx.has(E.key(x, d)) ? 'x' : v.pill && E.key(x, d) in v.pill ? 'k k' + v.pill[E.key(x, d)] : '') : marks.has(E.key(x, d)) ? 'x' : d === digit || step === 3 && sel && found.digits.includes(d) ? 'd' : ''}">${d}</span>`).join('') + '</span>';
   });
   $('rating').textContent = S.rating; $('delta').textContent = S.delta ? (S.delta > 0 ? '+' : '−') + Math.abs(S.delta) : '';
   $('streak').textContent = S.streak; $('best').textContent = S.best;
@@ -185,12 +227,25 @@ function draw() {
   $('pickbox').hidden = S.mode !== 'theme'; $('pick').value = S.theme;
   $('msg').className = msg.k;
   $('msg').innerHTML = msg.t || (step === 1 ? 'Tap the cells that form the pattern, then check.' : 'Pick a digit, then tap each cell to remove it from.');
-  $('padlab').textContent = step === 2 ? 'Pick a digit, then tap cells to remove it' : 'Highlight a digit';
-  for (let d = 1; d <= 9; d++) $('d' + d).setAttribute('aria-pressed', d === digit);
+  $('msg').classList.toggle('plain', canFilter && !msg.t && !(fl && fl.say));
+  if (fl && fl.say && !msg.t) $('msg').textContent = fl.say;
+  $('msg').classList.toggle('told', !!u && !!msg.t);
+  if (u) {
+    const live = u.live && !msg.t ? u.live(S.cur.guide.sel) : '';
+    $('msg').innerHTML = `<p>${u.text}</p>` + (msg.t || live ? `<p class="fb">${msg.t || live}</p>` : '');
+  }
+  $('dots').hidden = !u; if (u) $('dots').innerHTML = asks().map((_, n) => `<i class="${n <= S.cur.guide.k ? 'on' : ''}"></i>`).join('');
+  $('filters').hidden = !canFilter; $('filters').innerHTML = !canFilter ? '' : Guide.filters(t).map(([id, label]) => `<button id="f-${id}" data-f="${id}" aria-pressed="${filt.includes(id)}">${label}</button>`).join('');
+  $('g-on').setAttribute('aria-pressed', S.guided); $('g-off').setAttribute('aria-pressed', !S.guided);
+  $('pad').hidden = $('padlab').hidden = !!u && u.type !== 'digit';
+  $('padlab').textContent = u ? 'Pick digits' : step === 2 ? 'Pick a digit, then tap cells to remove it' : 'Highlight a digit';
+  for (let d = 1; d <= 9; d++) $('d' + d).setAttribute('aria-pressed', u ? u.type === 'digit' && S.cur.guide.sel.includes(d) : d === digit);
   $('check').textContent = step === 1 ? `Check cells${c.sel.length ? ' (' + c.sel.length + ')' : ''}` : step === 2 ? `Check removals${c.marks.length ? ' (' + c.marks.length + ')' : ''}` : 'Next puzzle';
-  $('check').disabled = step === 1 && !c.sel.length || step === 2 && !c.marks.length;
-  for (const b of ['hint', 'clear', 'answer']) $(b).hidden = step === 3;
-  $('example').hidden = hidden(); $('example').className = step === 3 ? 'wide' : ''; $('answer').className = hidden() ? 'wide' : '';
+  if (u) $('check').textContent = 'Check';
+  $('hint').textContent = u ? 'Show me' : 'Hint';
+  $('check').disabled = u ? !S.cur.guide.sel.length : step === 1 && !c.sel.length || step === 2 && !c.marks.length;
+  for (const b of ['hint', 'clear', 'answer']) $(b).hidden = step === 3 || b === 'answer' && !!u;
+  $('example').hidden = hidden(); $('example').className = step === 3 || u ? 'wide' : ''; $('answer').className = hidden() ? 'wide' : '';
   document.querySelectorAll('#cards button').forEach(b => {
     const s = S.stats[b.dataset.t]; b.setAttribute('aria-pressed', S.mode === 'theme' && S.theme === b.dataset.t);
     b.querySelector('small').textContent = s ? `${s[0]} of ${s[1]} clean` : 'Not tried yet';
@@ -223,6 +278,12 @@ const toggle = (a, v) => { const i = a.indexOf(v); if (i < 0) a.push(v); else a.
 const act = f => { f(); save(); draw(); };
 function tap(x, d, precise) {
   const c = S.cur; cursor = x;
+  if (guiding()) {
+    const q = ask(), u = c.guide; if (q.type === 'digit' || !q.can(x)) return draw();
+    const val = q.value ? q.value(x) : x;
+    if (q.single) u.sel = u.sel[0] === val ? [] : [val]; else toggle(u.sel, val);
+    msg = { t: '', k: '' }; save(); return draw();
+  }
   if (E.bits[G.g[x]] === 1) return setDigit(E.digits(G.g[x])[0]);     // a placed number: highlight all its matches
   if (c.step === 3) return precise && d ? setDigit(d) : draw();
   if (c.step === 1) { toggle(c.sel, x); if (msg.k !== '' || c.hint < 1) msg = { t: '', k: '' }; }
@@ -244,13 +305,24 @@ $('board').addEventListener('keydown', e => {
   if (n < 0 || n > 80 || Math.abs(mv) === 1 && E.row(n) !== E.row(cursor)) return;
   cells[cursor].tabIndex = -1; cursor = n; cells[n].tabIndex = 0; cells[n].focus();
 });
-const setDigit = d => { digit = digit === d ? 0 : d; draw(); };
+const setDigit = d => {
+  if (guiding()) {
+    const q = ask(), u = S.cur.guide; if (q.type !== 'digit') return;
+    if (q.single) u.sel = u.sel[0] === d ? [] : [d]; else toggle(u.sel, d);
+    msg = { t: '', k: '' }; save(); return draw();
+  }
+  digit = digit === d ? 0 : d; draw();
+};
 $('pad').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setDigit(+b.dataset.d); });
-const go = () => { if ($('check').disabled) return; S.cur.step === 3 ? next() : act(S.cur.step === 1 ? checkCells : checkMarks); };
+const go = () => { if ($('check').disabled) return; S.cur.step === 3 ? next() : act(guiding() ? checkGuide : S.cur.step === 1 ? checkCells : checkMarks); };
+function help() {                                    // Hint, or the answer to the current guided question
+  if (!guiding()) return hint();
+  const u = S.cur.guide; u.sel = ask().show.slice(); u.clean = false; msg = { k: '', t: 'Here’s the answer. Look it over, then press Check.' };
+}
 $('check').onclick = go;
-$('hint').onclick = () => act(hint);
+$('hint').onclick = () => act(help);
 $('answer').onclick = () => act(answer);
-$('clear').onclick = () => act(() => { if (S.cur.step === 1) S.cur.sel = []; else S.cur.marks = []; msg = { t: '', k: '' }; });
+$('clear').onclick = () => act(() => { if (guiding()) S.cur.guide.sel = []; else if (S.cur.step === 1) S.cur.sel = []; else S.cur.marks = []; msg = { t: '', k: '' }; });
 // The example page lives at #example-<pattern>, so the browser's own Back works too.
 const exampleId = () => { const m = /^#example-(\w\w)$/.exec(location.hash); return m && T[m[1]] ? m[1] : null; };
 let scroll = 0, pushed = false;
@@ -276,12 +348,20 @@ document.addEventListener('keydown', e => {
   if (exampleId()) { if (e.key === 'ArrowRight') Examples.next(); else if (e.key === 'ArrowLeft') Examples.prev(); else if (e.key === 'Escape') closeExample(); return; }
   if (/^[1-9]$/.test(e.key)) setDigit(+e.key);
   else if (e.key === 'c' && S.cur.step < 3 || e.key === 'n' && S.cur.step === 3) go();
-  else if (e.key === 'h' && S.cur.step < 3) act(hint);
+  else if (e.key === 'h' && S.cur.step < 3) act(help);
 });
 const mode = m => { if (S.mode === m && S.cur.step < 3) return; S.mode = m; next(); };
 for (const m of ['rated', 'theme', 'missed']) $('m-' + m).onclick = () => mode(m);
 $('cards').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.mode = 'theme'; S.theme = b.dataset.t; next(); document.querySelector('.top').scrollIntoView({ block: 'start' }); });
 $('pick').onchange = () => { S.mode = 'theme'; S.theme = $('pick').value; next(); };
+$('g-on').onclick = () => act(() => setGuided(true));
+$('g-off').onclick = () => act(() => setGuided(false));
+$('filters').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const id = b.dataset.f, fs = Guide.filters(puzzle()[1]), group = fs.find(f => f[0] === id)[2];
+  filt = filt.includes(id) ? filt.filter(f => f !== id) : [...filt.filter(f => fs.find(x => x[0] === f)[2] !== group), id];
+  msg = { t: '', k: '' }; draw(); $('f-' + id).focus();
+};
 let armed = 0;
 $('reset').onclick = () => {
   if (!armed) { $('reset').textContent = 'Erase rating and history?'; armed = setTimeout(() => { armed = 0; $('reset').textContent = 'Reset progress'; }, 4000); return; }
@@ -291,8 +371,11 @@ $('reset').onclick = () => {
 // ---- Start -------------------------------------------------------------------
 const hot = window.claude && window.claude.hot;
 function start(d) {
-  S = d && d.v === 1 ? d : load() || fresh();
-  if (S.cur && BY[S.cur.id]) { open(); if (S.cur.step > 1 && !found) next(); else { if (S.cur.step === 3) msg = { k: '', t: `<b>${name(found.tech)}.</b> ${explain(found)}` }; draw(); } } else next();
+  S = { ...fresh(), ...(d && d.v === 1 ? d : load() || {}) };
+  if (S.cur && BY[S.cur.id]) { open(); if (S.cur.step > 1 && !found) next(); else { if (S.cur.step === 3) msg = { k: '', t: `<b>${name(found.tech)}.</b> ${explain(found)}` };
+    const c = S.cur;                                 // a puzzle begun before guided practice existed carries on unguided
+    if (c.mode === 'theme' && c.step < 3 && S.guided && !c.guide) { if (c.sel.length || c.step > 1 || c.hint) S.guided = false; else startGuide(); }
+    draw(); } } else next();
   route();
 }
 if (hot && hot.snapshot) hot.snapshot(() => S);

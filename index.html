@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Sudoku pattern trainer</title>
-<meta name="claude:search" content="A sudoku puzzle trainer in the style of chess tactics puzzles. Each round shows a real mid-solve grid with pencil marks; the player taps the cells that form an advanced pattern (naked and hidden triples and quads, X-Wing, XY-Wing, XYZ-Wing, Swordfish, Jellyfish), then the candidates it removes. The player picks one pattern to practise, or plays a rated hard mode that hides which pattern is there. Each pattern has a step-by-step example page on a real board. Streaks, hints and a missed list. Deep teal page with a white board.">
+<meta name="claude:search" content="A sudoku puzzle trainer in the style of chess tactics puzzles. Each round shows a real mid-solve grid with pencil marks; the player taps the cells that form an advanced pattern (naked and hidden triples and quads, X-Wing, XY-Wing, XYZ-Wing, Swordfish, Jellyfish), then the candidates it removes. The player practises one pattern, guided by small questions or alone with eye filters, or plays a rated hard mode that hides which pattern is there. Each pattern has a step-by-step example page on a real board. Streaks, hints and a missed list. Deep teal page with a white board.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#0f5c6e" media="(prefers-color-scheme:light)">
 <meta name="theme-color" content="#06262e" media="(prefers-color-scheme:dark)">
@@ -63,6 +63,10 @@ select{font:inherit;font-size:17px;font-weight:700;min-height:46px;width:100%;pa
 /* Example page */
 .board{position:relative;--wire:light-dark(#0f5c6e,#7fdbe8)}.board svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;fill:none;stroke:var(--wire);stroke-width:.075;stroke-linecap:round}
 span.c{cursor:default}.c.dim{color:color-mix(in srgb,var(--ink) 24%,transparent)}.dim .k{opacity:.25}.board .join{opacity:.45;stroke-width:.12}#ex{padding-top:20px}.c.no{background:var(--cutsoft)}.c.put{background:var(--mark);color:#0c2b33;font-weight:800}
+#help{margin:4px 0 0}
+#dots{display:flex;gap:5px}#dots i{flex:1;height:5px;border-radius:3px;background:var(--line)}#dots .on{background:light-dark(#0f5c6e,#7fdbe8)}
+#msg p+p{margin-top:4px}#msg .fb{font-weight:700}
+#filters{display:flex;gap:6px}#filters button{flex:1 1 auto;padding:4px 6px;font-size:14px;line-height:1.15}#filters [aria-pressed=true]{background:light-dark(#23798b,#6fd0de);color:light-dark(#fff,#06262e)}
 .p .k{color:#fff;font-weight:800;background:#0f5c6e}.p .k1{background:#7a3aa0}.p .k2{background:#9a4a00}.p .k3{background:#1d6b35}
 #back{background:var(--card);margin-bottom:14px}#exdef{color:var(--on2);margin-top:8px}
 #exsteps{list-style:none;margin:0;padding:0;display:grid;gap:4px}#exsteps button{width:100%;text-align:left;font-weight:500;font-size:15.5px;line-height:1.4;background:none;padding:10px 12px}
@@ -83,10 +87,10 @@ span.c{cursor:default}.c.dim{color:color-mix(in srgb,var(--ink) 24%,transparent)
 @media(min-width:1000px){#cards{grid-template-columns:repeat(9,minmax(0,1fr));gap:10px}#cards button{padding:9px;font-size:15px;line-height:1.2}#cards small{font-size:13px}}
 /* Phones: board, digits and buttons fit on one screen */
 @media(max-width:679px){
- header{flex-wrap:nowrap;align-items:center;padding-block:8px 6px;gap:12px}h1{font-size:17px}body[data-mode=theme] .score{display:none}body[data-mode=theme] h1{font-size:20px}
+ header{flex-wrap:nowrap;align-items:center;padding-block:8px 6px;gap:12px}h1{font-size:17px}body[data-mode=theme] .score{display:none}body[data-mode=theme] #gamehead{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%)}body[data-mode=theme] #game{padding-top:8px}#msg.told p:first-child{display:none}#msg.told p+p{margin:0}
  .score{gap:14px;flex:none}.score b{font-size:18px}.score b i{font-size:13px;margin-left:3px}.score span{font-size:13px}
  main{gap:6px}.modes{margin-bottom:6px;padding:2px}.modes button{font-size:14px;line-height:1.2;padding:4px 2px}
- #pickbox{grid-template-columns:auto minmax(0,1fr);align-items:center;gap:10px;margin-bottom:0}select{min-height:44px}
+ #pickbox{grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);align-items:stretch;gap:8px;margin-bottom:0}#pickbox label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}#help{margin:0}#msg.plain{display:none}select{min-height:44px}
  h2{font-size:20px}#sub{font-size:14px;margin-top:2px}body[data-mode=theme] :is(#title,#sub){display:none}
  .board{width:max(100%,min(100% + 20px,100svh - 302px));max-width:none;justify-self:center;margin-inline:-10px}
  .side{padding:8px;gap:6px;margin-inline:-10px}#msg{padding:6px 10px;font-size:14.5px;line-height:1.4}#padlab{display:none}
@@ -111,17 +115,20 @@ span.c{cursor:default}.c.dim{color:color-mix(in srgb,var(--ink) 24%,transparent)
   <div class="modes" role="group" aria-label="Mode">
    <button id="m-theme">Pick a pattern</button><button id="m-rated">Hard mode</button><button id="m-missed">Missed</button>
   </div>
-  <label id="pickbox"><span>Pattern to practise</span> <select id="pick"></select></label>
+  <div id="pickbox"><label for="pick">Pattern to practise</label><select id="pick"></select>
+   <div class="modes" id="help" role="group" aria-label="How to practise"><button id="g-on">Guided</button><button id="g-off">Unguided</button></div></div>
   <h2 id="title"></h2><p id="sub"></p>
  </div>
  <div id="board" class="board" role="group" aria-label="Sudoku board"></div>
  <div class="side card">
+  <div id="dots" hidden></div>
   <div id="msg" aria-live="polite"></div>
+  <div id="filters" role="group" aria-label="Eye filters: fade everything else"></div>
   <div class="lab" id="padlab">Highlight a digit</div>
   <div id="pad" role="group" aria-labelledby="padlab"></div>
   <div class="acts">
    <button class="go" id="check"></button>
-   <button id="hint">Hint</button><button id="clear">Clear</button>
+   <button id="hint"></button><button id="clear">Clear</button>
    <button id="answer">Show the answer</button><button id="example">See example</button>
   </div>
   <p class="keys">Keys: arrows move, space selects, 1–9 highlight, C check, H hint, N next.</p>
@@ -141,13 +148,14 @@ span.c{cursor:default}.c.dim{color:color-mix(in srgb,var(--ink) 24%,transparent)
 <section class="low" id="exlow" hidden><div class="in"><h2>Other examples</h2><div id="exmore"></div></div></section>
 <section class="low" id="gamelow"><div class="in">
  <h2>The nine patterns</h2>
- <p>In every puzzle the singles, pairs and locked candidates are already used up. Choose one to practise it. This doesn’t touch your rating; only hard mode does. Counts show puzzles solved with no mistakes or hints.</p>
+ <p>In every puzzle the singles, pairs and locked candidates are already used up. Choose one to practise it. This doesn’t touch your rating; only hard mode does. Counts show unguided puzzles solved with no mistakes or hints.</p>
  <div id="cards"></div>
  <div class="foot"><span>Progress is saved in this browser only.</span><button id="reset">Reset progress</button></div>
 </div></section>
-<script src="engine.js?v=4"></script>
-<script src="puzzles.js?v=4"></script>
-<script src="examples.js?v=4"></script>
-<script src="app.js?v=4"></script>
+<script src="engine.js?v=5"></script>
+<script src="puzzles.js?v=5"></script>
+<script src="examples.js?v=5"></script>
+<script src="guide.js?v=5"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>
